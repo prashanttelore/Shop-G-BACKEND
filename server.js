@@ -6,6 +6,7 @@ const authRoutes = require('./routes/auth');
 const orderRoutes = require('./routes/orders');
 const productRoutes = require('./routes/products');
 const uploadRoutes = require('./routes/upload');
+const aiRoutes = require('./routes/ai');
 
 const app = express();
 
@@ -33,6 +34,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/ai', aiRoutes);
 
 // ─── Health check ────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
@@ -57,13 +59,30 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/shopg';
 
-mongoose
-  .connect(MONGO_URI)
-  .then(() => {
+async function startServer() {
+  let uri = MONGO_URI;
+
+  try {
+    // Try connecting to the configured MongoDB URI first
+    await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000 });
     console.log('✅ MongoDB connected');
-    app.listen(PORT, '0.0.0.0', () => console.log(`🚀 Server running on port ${PORT}`));
-  })
-  .catch((err) => {
-    console.error('❌ MongoDB connection failed:', err.message);
-    process.exit(1);
+  } catch (err) {
+    console.warn('⚠️  Local MongoDB not available, starting in-memory fallback...');
+    try {
+      const { MongoMemoryServer } = require('mongodb-memory-server');
+      const mongod = await MongoMemoryServer.create();
+      uri = mongod.getUri();
+      await mongoose.connect(uri);
+      console.log('✅ In-memory MongoDB started (data resets on restart)');
+    } catch (memErr) {
+      console.error('❌ Failed to start any MongoDB:', memErr.message);
+      process.exit(1);
+    }
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 Server running on http://localhost:${PORT}`);
   });
+}
+
+startServer();
