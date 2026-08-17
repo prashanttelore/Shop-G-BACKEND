@@ -23,6 +23,27 @@ router.get('/', async (req, res) => {
 
     const total = await Product.countDocuments(filter);
 
+    let substitutes = [];
+    if (search && products.length > 0) {
+      // Check if ALL returned products are out of stock
+      const allOutOfStock = products.every((p) => p.stock === 0 || p.stock == null);
+      if (allOutOfStock) {
+        // Find substitutes: split search query into distinct words to find related products
+        const searchWords = search.split(/\s+/).filter((w) => w.length > 2);
+        if (searchWords.length > 0) {
+          const regexStr = searchWords.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+          const subFilter = {
+            name: { $regex: regexStr, $options: 'i' },
+            stock: { $gt: 0 },
+            _id: { $nin: products.map((p) => p._id) }
+          };
+          if (category) subFilter.category = category;
+
+          substitutes = await Product.find(subFilter).limit(8);
+        }
+      }
+    }
+
     res.json({
       success: true,
       count: products.length,
@@ -30,6 +51,7 @@ router.get('/', async (req, res) => {
       page: pageConfig,
       pages: Math.ceil(total / limitConfig),
       products,
+      substitutes,
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -116,74 +138,78 @@ router.post('/seed', async (req, res) => {
   try {
     await Product.deleteMany({});
 
+    // Helper: generate a consistent product image using DiceBear API
+    // Each product gets a unique, attractive placeholder based on its name
+    const img = (name) => `https://api.dicebear.com/9.x/icons/svg?seed=${encodeURIComponent(name)}&backgroundColor=f0f0f0&radius=12`;
+
     const products = [
       // ── Grocery ──────────────────────────────────────────────────────────────
-      { name: 'Parle-G', price: 10, category: 'grocery', image: 'parleg.jpg', stock: 50 },
-      { name: 'Amul Bread', price: 25, category: 'grocery', image: 'bread.png', stock: 50 },
-      { name: 'Britannia Toast', price: 25, category: 'grocery', image: 'britanniatoast.png', stock: 50 },
-      { name: 'Fortune Oil', price: 180, category: 'grocery', image: 'fortuneoil.png', stock: 50 },
-      { name: 'Madhur Sugar', price: 40, category: 'grocery', image: 'sugar.png', stock: 50 },
-      { name: 'Besan', price: 55, category: 'grocery', image: 'besan.jpg', stock: 50 },
-      { name: 'Moong Dal', price: 48, category: 'grocery', image: 'moong dal.jpg', stock: 50 },
-      { name: 'Unpolished Moong Dal', price: 58, category: 'grocery', image: 'moong.jpg', stock: 50 },
-      { name: 'Red Label Tea Powder', price: 176, category: 'grocery', image: 'tea pawoder.jpg', stock: 50 },
-      { name: 'Camel Sago', price: 99, category: 'grocery', image: 'sago.jpeg', stock: 50 },
-      { name: 'Fresh Maida', price: 29, category: 'grocery', image: 'maida.jpg', stock: 50 },
-      { name: 'Masoor Dal', price: 47, category: 'grocery', image: 'masoor dal.jpg', stock: 50 },
-      { name: 'Dhoop', price: 14, category: 'grocery', image: 'dhoop.png', stock: 50 },
-      { name: 'Amul Shudh Ghee', price: 199, category: 'grocery', image: 'ghee.png', stock: 50 },
-      { name: 'Poha', price: 98, category: 'grocery', image: 'poha.jpg', stock: 50 },
-      { name: 'Papad', price: 12, category: 'grocery', image: 'papad.png', stock: 50 },
-      { name: 'Peanut', price: 59, category: 'grocery', image: 'peanut.jpeg', stock: 50 },
-      { name: 'Chana Dal', price: 75, category: 'grocery', image: 'chana dal.jpeg', stock: 50 },
+      { name: 'Parle-G', price: 10, category: 'grocery', image: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Amul Bread', price: 25, category: 'grocery', image: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Britannia Toast', price: 25, category: 'grocery', image: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Fortune Oil', price: 180, category: 'grocery', image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Madhur Sugar', price: 40, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Besan', price: 55, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Moong Dal', price: 48, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Unpolished Moong Dal', price: 58, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Red Label Tea Powder', price: 176, category: 'grocery', image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Camel Sago', price: 99, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Fresh Maida', price: 29, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Masoor Dal', price: 47, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Dhoop', price: 14, category: 'grocery', image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Amul Shudh Ghee', price: 199, category: 'grocery', image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Poha', price: 98, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Papad', price: 12, category: 'grocery', image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Peanut', price: 59, category: 'grocery', image: 'https://images.unsplash.com/photo-1528751014936-863e6e7a319c?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Chana Dal', price: 75, category: 'grocery', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500&auto=format&fit=crop&q=80', stock: 50 },
 
       // ── Spices ───────────────────────────────────────────────────────────────
-      { name: 'Sambar Masala', price: 47, category: 'spices', image: 'samber masala.jpg', stock: 50 },
-      { name: 'Jeera Powder', price: 33, category: 'spices', image: 'jira powder .png', stock: 50 },
-      { name: 'Jeera', price: 27, category: 'spices', image: 'jira.jpg', stock: 50 },
-      { name: 'Coriander Powder', price: 47, category: 'spices', image: 'corinder powder.png', stock: 50 },
-      { name: 'Mutton Gravy Mix', price: 25, category: 'spices', image: 'grevi masala.jpg', stock: 50 },
-      { name: 'Chicken Masala', price: 44, category: 'spices', image: 'chicken masala.jpg', stock: 50 },
-      { name: 'Rambandhu Papad Masala', price: 60, category: 'spices', image: 'papad masala.png', stock: 50 },
-      { name: 'Mirchi Powder', price: 57, category: 'spices', image: 'mirchi powder.png', stock: 50 },
-      { name: 'Turmeric Powder', price: 49, category: 'spices', image: 'haldi powder.jpg', stock: 50 },
-      { name: 'Ambari Chatpat Masala', price: 65, category: 'spices', image: 'chatpat.png', stock: 50 },
-      { name: 'Rambandhu Achar Masala', price: 79, category: 'spices', image: 'achar masala.png', stock: 50 },
+      { name: 'Sambar Masala', price: 47, category: 'spices', image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Jeera Powder', price: 33, category: 'spices', image: 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Jeera', price: 27, category: 'spices', image: 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Coriander Powder', price: 47, category: 'spices', image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Mutton Gravy Mix', price: 25, category: 'spices', image: 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Chicken Masala', price: 44, category: 'spices', image: 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Rambandhu Papad Masala', price: 60, category: 'spices', image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Mirchi Powder', price: 57, category: 'spices', image: 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Turmeric Powder', price: 49, category: 'spices', image: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Ambari Chatpat Masala', price: 65, category: 'spices', image: 'https://images.unsplash.com/photo-1599940824399-b87987ceb72a?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Rambandhu Achar Masala', price: 79, category: 'spices', image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=500&auto=format&fit=crop&q=80', stock: 50 },
 
       // ── Personal Care ─────────────────────────────────────────────────────────
-      { name: 'Cinthol Soap', price: 10, category: 'personalcare', image: 'cinthol.jpeg', stock: 50 },
-      { name: 'Pears Soap', price: 25, category: 'personalcare', image: 'pears.png', stock: 50 },
-      { name: 'Dove Soap', price: 25, category: 'personalcare', image: 'dove.jpg', stock: 50 },
-      { name: 'Red Harpic', price: 180, category: 'personalcare', image: 'red.jpg', stock: 50 },
-      { name: 'Garnier Face Wash', price: 40, category: 'personalcare', image: 'garnier1.jpeg', stock: 50 },
-      { name: 'Himalaya Face Wash', price: 55, category: 'personalcare', image: 'himalaya.jpeg', stock: 50 },
-      { name: 'Lizol', price: 179, category: 'personalcare', image: 'lizol.jpg', stock: 50 },
-      { name: 'Vaseline Body Lotion', price: 58, category: 'personalcare', image: 'vaseline b.jpeg', stock: 50 },
-      { name: 'Moisturising Cream', price: 176, category: 'personalcare', image: 'man.png', stock: 50 },
-      { name: 'Cetaphil Moisturising', price: 99, category: 'personalcare', image: 'cetaphil.jpg', stock: 50 },
-      { name: 'Parachute Hair Oil', price: 139, category: 'personalcare', image: 'parachute.png', stock: 50 },
-      { name: 'Navratna Hair Oil', price: 69, category: 'personalcare', image: 'navratna.jpeg', stock: 50 },
-      { name: 'Bathroom Cleaner', price: 70, category: 'personalcare', image: 'cleanar.jpg', stock: 50 },
-      { name: 'Hamam Soap', price: 28, category: 'personalcare', image: 'hamam.jpg', stock: 50 },
-      { name: 'Glass Cleaner', price: 98, category: 'personalcare', image: 'ultra.jpg', stock: 50 },
-      { name: 'Ariel Powder', price: 88, category: 'personalcare', image: 'ariel.jpg', stock: 50 },
-      { name: 'Wild Stone Perfume', price: 249, category: 'personalcare', image: 'wild stone.jpeg', stock: 50 },
-      { name: 'Surf Liquid', price: 130, category: 'personalcare', image: 'surf.jpg', stock: 50 },
-      { name: 'Lux Soap', price: 25, category: 'personalcare', image: 'lux.jpg', stock: 50 },
-      { name: 'Dish Wash Liquid', price: 98, category: 'personalcare', image: 'dish wash.jpg', stock: 50 },
+      { name: 'Cinthol Soap', price: 10, category: 'personalcare', image: 'https://images.unsplash.com/photo-1607006344380-b6775a0824a7?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Pears Soap', price: 25, category: 'personalcare', image: 'https://images.unsplash.com/photo-1607006344380-b6775a0824a7?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Dove Soap', price: 25, category: 'personalcare', image: 'https://images.unsplash.com/photo-1607006344380-b6775a0824a7?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Red Harpic', price: 180, category: 'personalcare', image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Garnier Face Wash', price: 40, category: 'personalcare', image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Himalaya Face Wash', price: 55, category: 'personalcare', image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Lizol', price: 179, category: 'personalcare', image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Vaseline Body Lotion', price: 58, category: 'personalcare', image: 'https://images.unsplash.com/photo-1608248597349-2e11899147e4?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Moisturising Cream', price: 176, category: 'personalcare', image: 'https://images.unsplash.com/photo-1608248597349-2e11899147e4?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Cetaphil Moisturising', price: 99, category: 'personalcare', image: 'https://images.unsplash.com/photo-1608248597349-2e11899147e4?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Parachute Hair Oil', price: 139, category: 'personalcare', image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Navratna Hair Oil', price: 69, category: 'personalcare', image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Bathroom Cleaner', price: 70, category: 'personalcare', image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Hamam Soap', price: 28, category: 'personalcare', image: 'https://images.unsplash.com/photo-1607006344380-b6775a0824a7?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Glass Cleaner', price: 98, category: 'personalcare', image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Ariel Powder', price: 88, category: 'personalcare', image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Wild Stone Perfume', price: 249, category: 'personalcare', image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Surf Liquid', price: 130, category: 'personalcare', image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Lux Soap', price: 25, category: 'personalcare', image: 'https://images.unsplash.com/photo-1607006344380-b6775a0824a7?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Dish Wash Liquid', price: 98, category: 'personalcare', image: 'https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?w=500&auto=format&fit=crop&q=80', stock: 50 },
 
       // ── Baby Care ─────────────────────────────────────────────────────────────
-      { name: 'Himalaya Baby Soap', price: 49, category: 'babycare', image: 'baby soap.jpg', stock: 50 },
-      { name: 'Baby Oil', price: 75, category: 'babycare', image: 'baby oil.png', stock: 50 },
-      { name: 'Baby Powder', price: 122, category: 'babycare', image: 'baby pawoder.jpg', stock: 50 },
-      { name: 'Baby Lotion', price: 180, category: 'babycare', image: 'baby lotion.jpg', stock: 50 },
+      { name: 'Himalaya Baby Soap', price: 49, category: 'babycare', image: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Baby Oil', price: 75, category: 'babycare', image: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Baby Powder', price: 122, category: 'babycare', image: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Baby Lotion', price: 180, category: 'babycare', image: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=500&auto=format&fit=crop&q=80', stock: 50 },
 
       // ── Beauty ────────────────────────────────────────────────────────────────
-      { name: 'Foundation', price: 149, category: 'beauty', image: 'foundation.jpeg', stock: 50 },
-      { name: 'Kenra Shampoo', price: 250, category: 'beauty', image: 'kenra.jpg', stock: 50 },
-      { name: 'Beauty Blender', price: 99, category: 'beauty', image: 'original.jpg', stock: 50 },
-      { name: 'Makeup Enhancer', price: 180, category: 'beauty', image: 'meckup.jpg', stock: 50 },
-      { name: 'Face Scrub for Men', price: 190, category: 'beauty', image: 'scrub.jpg', stock: 50 },
+      { name: 'Foundation', price: 149, category: 'beauty', image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Kenra Shampoo', price: 250, category: 'beauty', image: 'https://images.unsplash.com/photo-1535585209827-a15fcdbc4c2d?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Beauty Blender', price: 99, category: 'beauty', image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Makeup Enhancer', price: 180, category: 'beauty', image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=500&auto=format&fit=crop&q=80', stock: 50 },
+      { name: 'Face Scrub for Men', price: 190, category: 'beauty', image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=500&auto=format&fit=crop&q=80', stock: 50 },
     ];
 
     await Product.insertMany(products);
